@@ -3,7 +3,10 @@ from typing import Optional
 
 class Clobber(Game):
     id = 'clobber'
-    variants = ["3x4", "3x6", "5x3", "5x4"]
+    # Each board size also has a misere variant, '<size>-misere', in which the
+    # player with no legal move wins instead of losing.
+    sizes = ["3x4", "3x6", "5x3", "5x4"]
+    variants = sizes + [f"{size}-misere" for size in sizes]
     n_players = 2
     cyclic = False
     _up = 0b00
@@ -14,6 +17,7 @@ class Clobber(Game):
         if variant_id not in Clobber.variants:
             raise ValueError("Variant not defined")
         self._variant_id = variant_id
+        self._misere = variant_id.endswith('-misere')
         self._cols = int(variant_id[0])
         self._rows = int(variant_id[2])
 
@@ -78,7 +82,7 @@ class Clobber(Game):
         Returns a Value enum which defines whether the current position is a win, loss, or non-terminal. 
         """
         if len(self.generate_moves(position)) == 0:
-            return Value.Loss
+            return Value.Win if self._misere else Value.Loss
         return None
 
     def to_string(self, position: int, mode: StringMode) -> str:
