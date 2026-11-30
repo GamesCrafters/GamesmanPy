@@ -434,7 +434,7 @@ class Bug(Game):
             if tiles:                                    # mid-turn: apply the tiles chosen so far
                 own, opp, _ = self._replay(parent, int(str(player) + "".join(f"{t:02d}" for t in tiles)), partial=True)
                 w, b = (own, opp) if player == 1 else (opp, own)
-            return f"{player}_" + "".join('w' if w >> i & 1 else 'b' if b >> i & 1 else '-' for i in range(N))
+            return f"{player}_" + "".join('b' if w >> i & 1 else 'r' if b >> i & 1 else '-' for i in range(N))
 
         return str(position)
     
