@@ -3,10 +3,12 @@ from typing import Optional
 
 class Clobber(Game):
     id = 'clobber'
-    # Each board size also has a misere variant, '<size>-misere', in which the
-    # player with no legal move wins instead of losing.
+    # Misere variants, '<size>-misere': the player with no legal move wins
+    # instead of losing.  5x4 has none yet; it needs more memory to solve than
+    # we had.
     sizes = ["3x4", "3x6", "5x3", "5x4"]
-    variants = sizes + [f"{size}-misere" for size in sizes]
+    misere_sizes = ["3x4", "3x6", "5x3"]
+    variants = sizes + [f"{size}-misere" for size in misere_sizes]
     n_players = 2
     cyclic = False
     _up = 0b00
