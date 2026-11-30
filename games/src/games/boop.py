@@ -23,11 +23,18 @@ class Boop(Game):
     variants = ["4x4-3pieces-original"]
     n_players = 2
     cyclic = True
-    uses_half_moves = False
+    # The GUI splits a placement with several graduation choices into two clicks:
+    # place (to a pending position, same player to move), then click the pieces
+    # to graduate. The solver and database only ever see complete moves.
+    uses_half_moves = True
     SIZE = 4
     PIECES = 3
     CELLS = SIZE * SIZE
     PLACEMENTS = 2 * CELLS
+    # Half-move ids: base + PLACEMENTS * PENDING places and waits for a choice;
+    # CHOOSE + full move is a graduation choice clicked from a pending position.
+    PENDING = 1 << CELLS
+    CHOOSE = PLACEMENTS << (CELLS + 1)
     SUPPLY_BASE = PIECES + 1
     HASH_TAG = 3 << 60
     POSITION_LIMIT = 5 ** CELLS * SUPPLY_BASE ** 4 * 2
@@ -119,6 +126,34 @@ class Boop(Game):
                 raise ValueError("Each player must have exactly three active pieces")
         return board, supply, turn + 1
 
+    def _split(self, position):
+        """Return (complete position, pending placement or None)."""
+        if isinstance(position, int) and position >= self.POSITION_LIMIT:
+            pending, parent = divmod(position, self.POSITION_LIMIT)
+            if pending > self.PLACEMENTS:
+                raise ValueError("Position is too large")
+            return parent, pending - 1
+        return position, None
+
+    def _masks(self, board):
+        masks = [0, 0, 0, 0]
+        for square, piece in enumerate(board):
+            if piece:
+                masks[piece - 1] |= 1 << square
+        return masks
+
+    def _pending_state(self, parent, base):
+        """Board and supply after the pending placement and its boops."""
+        board, supply, turn = self._unpack(parent)
+        kind, square = divmod(base, self.CELLS)
+        after, after_supply = self._place(self._masks(board), supply, turn, kind, square)
+        board = [0] * self.CELLS
+        for piece, mask in enumerate(after, 1):
+            for square in range(self.CELLS):
+                if mask & (1 << square):
+                    board[square] = piece
+        return board, after_supply, turn
+
     def start(self) -> int:
         return self._pack([0] * self.CELLS, [self.PIECES, 0, self.PIECES, 0], 1)
 
@@ -150,7 +185,9 @@ class Boop(Game):
         Supplies, piece types, owners, and turn are preserved. The live position
         and displayed moves retain their original orientation. The tag separates
         these keys from the previous database encoding; rebuild old databases.
+        A pending (half-move) position shares its parent's key and value.
         """
+        position, _ = self._split(position)
         if not isinstance(position, int) or not 0 <= position < self.POSITION_LIMIT:
             raise ValueError("Position must be a valid nonnegative Boop integer")
         factor = self.SUPPLY_BASE ** 4 * 2
@@ -222,6 +259,9 @@ class Boop(Game):
                 or any(all(board[i] == cat for i in line) for line in self._lines))
 
     def primitive(self, position: int) -> Optional[Value]:
+        position, pending = self._split(position)
+        if pending is not None:
+            return None
         board, _, turn = self._unpack(position)
         # Every encoded move completes a turn, so a mover's win is a loss
         # for the player to move. Check the previous player first.
@@ -238,7 +278,11 @@ class Boop(Game):
                 self._progress_started = self._progress_last = time.perf_counter()
                 print("[Boop] Activity reporting enabled; visited total, queue size, and ETA are unavailable.",
                       file=sys.stderr, flush=True)
-            children = dict(self.generate_successors(position))
+            parent, pending = self._split(position)
+            children = dict(self.generate_successors(parent))
+            if pending is not None:
+                children = {move: child for move, child in children.items()
+                            if move % self.PLACEMENTS == pending}
             self._cached_position = position
             self._cached_children = children
             if self._progress_interval:
@@ -257,11 +301,7 @@ class Boop(Game):
     def generate_successors(self, position: int):
         """Generate successors using four bitboards, retaining the position encoding."""
         board, supply, turn = self._unpack(position)
-
-        masks = [0, 0, 0, 0]
-        for square, piece in enumerate(board):
-            if piece:
-                masks[piece - 1] |= 1 << square
+        masks = self._masks(board)
 
         if self._cats_win_bits(masks[(2 - turn) * 2 + 1]):
             return
@@ -271,60 +311,18 @@ class Boop(Game):
         owner_offset = (turn - 1) * 2
 
         for kind in (0, 1):
-            piece_index = owner_offset + kind
-
-            if supply[piece_index] == 0:
+            if supply[owner_offset + kind] == 0:
                 continue
 
             remaining = empty
-
             while remaining:
                 placement = remaining & -remaining
                 remaining ^= placement
-
                 square = placement.bit_length() - 1
 
-                after, after_supply = masks.copy(), supply.copy()
-
-
-                after[piece_index] |= placement
-                after_supply[piece_index] -= 1
-
-                for source, destination in self._boop_targets[square]:
-
-                    if not occupied & source:
-                        continue
-
-                    if occupied & destination:
-                        continue
-
-                    for target_index in range(4):
-                        if masks[target_index] & source:
-
-                            # A kitten cannot boop a cat.
-                            if kind == 0 and target_index % 2:
-                                break
-
-                            after[target_index] ^= source
-                            after[target_index] |= destination
-
-                            # Piece was booped off the board.
-                            if destination == 0:
-                                after_supply[target_index] += 1
-
-                            break
-
-
-
+                after, after_supply = self._place(masks, supply, turn, kind, square)
                 base_move = square + self.CELLS * kind
-                if self._cats_win_bits(after[owner_offset + 1]):
-                    yield base_move, self._pack_bits(after, after_supply, 3 - turn)
-                    continue
-
-                own = after[owner_offset] | after[owner_offset + 1]
-                choices = [line for line in self._line_masks if own & line == line]
-                if own.bit_count() == self.PIECES:
-                    choices.extend(1 << i for i in range(self.CELLS) if own & (1 << i))
+                choices = self._graduation_choices(after, turn)
                 if not choices:
                     yield base_move, self._pack_bits(after, after_supply, 3 - turn)
                 for selected in choices:
@@ -335,6 +333,89 @@ class Boop(Game):
                     reserves[owner_offset + 1] += selected.bit_count()
                     move = base_move + self.PLACEMENTS * selected
                     yield move, self._pack_bits(graduated, reserves, 3 - turn)
+
+    def _place(self, masks, supply, turn, kind, square):
+        """Place a piece on an empty square and boop its neighbours."""
+        occupied = masks[0] | masks[1] | masks[2] | masks[3]
+        piece_index = (turn - 1) * 2 + kind
+        after, after_supply = masks.copy(), supply.copy()
+        after[piece_index] |= 1 << square
+        after_supply[piece_index] -= 1
+        for source, destination in self._boop_targets[square]:
+            if not occupied & source or occupied & destination:
+                continue
+            for target_index in range(4):
+                if masks[target_index] & source:
+                    # A kitten cannot boop a cat.
+                    if kind == 0 and target_index % 2:
+                        break
+                    after[target_index] ^= source
+                    after[target_index] |= destination
+                    # Piece was booped off the board.
+                    if destination == 0:
+                        after_supply[target_index] += 1
+                    break
+        return after, after_supply
+
+    def _graduation_choices(self, after, turn):
+        """Lines or single pieces the mover may graduate; none after a cat win."""
+        owner_offset = (turn - 1) * 2
+        if self._cats_win_bits(after[owner_offset + 1]):
+            return []
+        own = after[owner_offset] | after[owner_offset + 1]
+        choices = [line for line in self._line_masks if own & line == line]
+        if own.bit_count() == self.PIECES:
+            choices.extend(1 << i for i in range(self.CELLS) if own & (1 << i))
+        return choices
+
+    def generate_half_moves(self, position):
+        """GUI moves: a placement with several graduation choices becomes two clicks."""
+        moves = self.generate_moves(position)
+        if self._split(position)[1] is not None:
+            return [self.CHOOSE + move for move in moves]
+        counts = {}
+        for move in moves:
+            counts[move % self.PLACEMENTS] = counts.get(move % self.PLACEMENTS, 0) + 1
+        half_moves = []
+        for move in moves:
+            base = move % self.PLACEMENTS
+            if counts[base] == 1:
+                half_moves.append(move)
+            elif base + self.PLACEMENTS * self.PENDING not in half_moves:
+                half_moves.append(base + self.PLACEMENTS * self.PENDING)
+        return half_moves
+
+    @staticmethod
+    def _flip(value):
+        return {Value.Win: Value.Loss, Value.Loss: Value.Win}.get(value, value)
+
+    def do_half_move(self, position, move, move_dict=None):
+        """Return (position, move value, remoteness, position value) for the server.
+
+        move_dict maps complete moves from `position` to their children's
+        (remoteness, value). A pending position keeps the mover to move, so its
+        value is the mover's best graduation choice.
+        """
+        if move_dict is None:
+            move_dict = {}
+        if move >= self.CHOOSE:
+            move -= self.CHOOSE
+        selected, base = divmod(move, self.PLACEMENTS)
+        if selected != self.PENDING:
+            entry = move_dict.get(move)
+            if entry is None:
+                return None, None, None, None
+            remoteness, value = entry[0], Value(entry[1])
+            return self.do_move(position, move), self._flip(value), remoteness, value
+        outcomes = [(self._flip(Value(value)), remoteness)
+                    for full, (remoteness, value) in move_dict.items()
+                    if full % self.PLACEMENTS == base]
+        if not outcomes:
+            return None, None, None, None
+        value, remoteness = max(outcomes, key=lambda o: (
+            o[0], -o[1] if o[0] in (Value.Win, Value.Tie) else o[1]))
+        pending = self.POSITION_LIMIT * (base + 1) + position
+        return pending, value, remoteness, value
 
     def _cats_win_bits(self, cats):
         return cats.bit_count() == self.PIECES or any(
@@ -362,14 +443,23 @@ class Boop(Game):
         return self._cached_children[move]
 
     def to_string(self, position: int, mode: StringMode) -> str:
-        board, supply, turn = self._unpack(position)
+        parent, pending = self._split(position)
+        board, supply, turn = self._unpack(parent)
         if mode == StringMode.Readable:
-            return f"{turn}|{''.join(self.SYMBOLS[p] for p in board)}|" + ",".join(map(str, supply))
+            text = f"{turn}|{''.join(self.SYMBOLS[p] for p in board)}|" + ",".join(map(str, supply))
+            if pending is not None:
+                kind, square = divmod(pending, self.CELLS)
+                text += f"|{'KC'[kind]}{self._coordinate(square)}"
+            return text
+        if pending is not None:
+            board, supply, turn = self._pending_state(parent, pending)
         if mode == StringMode.AUTOGUI:
             cells = "".join(self.SYMBOLS[p] if p else "-" for p in board)
             p1 = ("k" * supply[0] + "K" * supply[1]).ljust(self.PIECES, "-")
             p2 = ("l" * supply[2] + "L" * supply[3]).ljust(self.PIECES, "-")
-            return f"{turn}_{cells}{p1}{p2}" + "-" * 56
+            # 56 move-button/line slots, then turn markers (player 1 tray, player 2 tray).
+            marker = "t-" if turn == 1 else "-t"
+            return f"{turn}_{cells}{p1}{p2}" + "-" * 56 + marker
         if mode != StringMode.TUI:
             raise ValueError("Unknown string mode")
         border = "    +" + "---+" * self.SIZE
@@ -382,11 +472,25 @@ class Boop(Game):
                  "K = kitten; C = cat; number = owner; A1 is bottom left",
                  f"Player 1 off-board: {supply[0]} kittens (K), {supply[1]} cats (C)",
                  f"Player 2 off-board: {supply[2]} kittens (K), {supply[3]} cats (C)"]
+        if pending is not None:
+            rows.append(f"Placed {self.move_to_string(pending, StringMode.TUI)}; choose the pieces to graduate.")
         return "\n".join(rows)
 
     def from_string(self, strposition: str) -> int:
         try:
-            player, cells, counts = strposition.strip().split("|")
+            fields = strposition.strip().split("|")
+            if len(fields) == 4:
+                # Pending placement, e.g. "...|KB3": choose graduations next.
+                tag = fields.pop()
+                if len(tag) != 3 or tag[0].upper() not in "KC":
+                    raise ValueError()
+                pending = "KC".index(tag[0].upper()) * self.CELLS + self._square(tag[1:])
+                parent = self.from_string("|".join(fields))
+                position = self.POSITION_LIMIT * (pending + 1) + parent
+                if len(self.generate_moves(position)) < 2:
+                    raise ValueError()
+                return position
+            player, cells, counts = fields
             turn = int(player)
             board = [self.SYMBOLS.index(c) for c in cells]
             supply = [int(c) for c in counts.split(",")]
@@ -398,25 +502,34 @@ class Boop(Game):
             self._unpack(position)
             return position
         except (ValueError, TypeError) as error:
-            raise ValueError("Expected turn|16 board symbols (.kKlL)|p1k,p1c,p2k,p2c, with three pieces per player") from error
+            raise ValueError("Expected turn|16 board symbols (.kKlL)|p1k,p1c,p2k,p2c, with three pieces "
+                             "per player, optionally |KB3 for a placement awaiting graduation") from error
 
     def move_to_string(self, move: int, mode: StringMode) -> str:
-        if mode == StringMode.AUTOGUI:
-            selected, base = divmod(move, self.PLACEMENTS)
-            kind, square = divmod(base, self.CELLS)
-            if not selected:
-                return f"A_{'ab'[kind]}_{(22, 38)[kind] + square}_x"
-            return f"A_{'ab'[kind]}_{square}_x"
-        if mode not in (StringMode.Readable, StringMode.TUI):
-            raise ValueError("Unknown string mode")
         if not isinstance(move, int) or move < 0:
             raise ValueError("Invalid move")
+        choose = move >= self.CHOOSE
+        if choose:
+            move -= self.CHOOSE
         selected, base = divmod(move, self.PLACEMENTS)
-        if selected >= 1 << self.CELLS:
+        if selected > self.PENDING:
             raise ValueError("Invalid graduation squares")
         kind, square = divmod(base, self.CELLS)
+        if mode == StringMode.AUTOGUI:
+            # AutoGUI centers: board, both supplies, kitten buttons, cat buttons, line markers.
+            if not choose:
+                return f"A_{'ab'[kind]}_{self.CELLS + 2 * self.PIECES + kind * self.CELLS + square}_x"
+            # Graduation choice from a pending position: click the piece, or the line marker.
+            if selected.bit_count() == 1:
+                return f"A_g_{selected.bit_length() - 1}_x"
+            line = self.CELLS + 2 * self.PIECES + 2 * self.CELLS + self._line_masks.index(selected)
+            return f"A_h_{line}_x"
+        if mode not in (StringMode.Readable, StringMode.TUI):
+            raise ValueError("Unknown string mode")
         label = f"{('K', 'C')[kind]} {self._coordinate(square)}"
-        if selected:
+        if selected == self.PENDING:
+            label += " / ?"
+        elif selected:
             label += " / " + " ".join(self._coordinate(i) for i in range(self.CELLS)
                                       if selected & (1 << i))
         return label
