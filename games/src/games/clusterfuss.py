@@ -104,6 +104,14 @@ DATA REPRESENTATION
                  The solver never sees a selection; the database only stores
                  plain positions.
 
+    Symmetry     On the variants in `symmetric_variants` the database keeps one
+                 position per symmetry class: a board's rotations and
+                 reflections (8 on a square board) have the same value and
+                 remoteness.  `hash_ext` maps a position to the member of its
+                 class with the smallest bitboard key  blue | red << n_cells,
+                 where bit i is cell i.  Only database keys change; positions
+                 in play are never rotated.
+
     Half move    Select square i is ((n_cells + 1) << 2) + i, above every
                  capture and the skip.
 """
@@ -175,9 +183,13 @@ def _child_preference(child: tuple[int, Value]) -> tuple[int, int]:
 
 class Clusterfuss(Game):
     id = 'clusterfuss'
-    # 3x3 leaves its centre empty so both players start with the same number of
-    # checkers.  6x6 is not listed here; it is too large for our Python solver.
-    variants = ["2x2", "2x3", "3x3", "4x4", "4x5"]
+    # 3x3 and 5x5 leave their centre empty so both players start with the same
+    # number of checkers.  6x6 is not listed here; it is too large to solve.
+    variants = ["2x2", "2x3", "3x3", "4x4", "4x5", "5x5"]
+    # Stored one position per symmetry class (see Symmetry above), which cuts
+    # 5x5's 265M reachable positions to 33M.  Even so, solving 5x5 with the
+    # Python solver takes a very long time.
+    symmetric_variants = ["5x5"]
     n_players = 2
     # Every capture removes at least one checker, so no position can repeat.
     cyclic = False
@@ -196,6 +208,11 @@ class Clusterfuss(Game):
         # Two-click (half move) encodings; see Selection and Half move above.
         self._select_base = 2 * 3 ** self._n_cells
         self._select_move_base = (self._n_cells + 1) << 2
+        # Symmetry: where each transform sends each cell; just the identity
+        # unless this variant's database is reduced by symmetry.
+        self._symmetries = [list(range(self._n_cells))]
+        if variant_id in Clusterfuss.symmetric_variants:
+            self._symmetries = self.symmetries()
 
     # ------------------------------------------------------------------
     # Game interface
@@ -319,9 +336,24 @@ class Clusterfuss(Game):
     # ------------------------------------------------------------------
     def hash_ext(self, position: int) -> int:
         """
-        Drops the selection, giving the plain position the database stores.
+        Returns the database key of `position`: the selection dropped and, on a
+        symmetric variant, the board replaced by its symmetry class's
+        representative (see Symmetry above).
         """
-        return position % self._select_base
+        position %= self._select_base
+        if len(self._symmetries) == 1:
+            return position
+        (board, turn) = self.unhash(position)
+        best = None
+        for perm in self._symmetries:
+            image = [EMPTY] * self._n_cells
+            for (i, cell) in enumerate(board):
+                image[perm[i]] = cell
+            key = sum(1 << (i + self._n_cells * (cell - 1))
+                      for (i, cell) in enumerate(image) if cell != EMPTY)
+            if best is None or key < best[0]:
+                best = (key, image)
+        return self.hash(best[1], turn)
 
     def selection(self, position: int) -> Optional[int]:
         """
@@ -364,7 +396,7 @@ class Clusterfuss(Game):
         index = move - self._select_move_base
         children = [child for (full_move, child) in move_dict.items()
                     if full_move >> 2 == index]
-        new_position = self.hash_ext(position) + (index + 1) * self._select_base
+        new_position = position % self._select_base + (index + 1) * self._select_base
         if not children:
             return (None, None, None, None)
         (remoteness, value) = min(children, key=_child_preference)
@@ -518,6 +550,20 @@ class Clusterfuss(Game):
         if self._n_cells % 2 == 1:
             board[self._n_cells // 2] = EMPTY
         return board
+
+    def symmetries(self) -> list[list[int]]:
+        """
+        Returns the board's rotations and reflections, each as a list giving
+        where it sends every cell index: 4 on a rectangle, 8 on a square.
+        """
+        (R, C) = (self._rows - 1, self._cols - 1)
+        maps = [lambda r, c: (r, c), lambda r, c: (r, C - c),
+                lambda r, c: (R - r, c), lambda r, c: (R - r, C - c)]
+        if R == C:
+            maps += [lambda r, c: (c, r), lambda r, c: (C - c, R - r),
+                     lambda r, c: (c, R - r), lambda r, c: (C - c, r)]
+        return [[self.get_index(*f(*self.get_coord(i))) for i in range(self._n_cells)]
+                for f in maps]
 
     def opponent(self, player: int) -> int:
         return RED if player == BLUE else BLUE
