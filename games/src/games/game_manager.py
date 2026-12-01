@@ -12,9 +12,11 @@ from .sokobaniq import SokobanIQ
 from .sokobanlarge import SokobanLarge
 from .stormyseas import StormySeas
 from .test import Test
+from .neutreeko import Neutreeko
 from models import *
 
 game_list = {
+    "neutreeko": Neutreeko,
     "chipschallenge": ChipsChallenge,
     "clobber": Clobber,
     "flowfree": FlowFree,
