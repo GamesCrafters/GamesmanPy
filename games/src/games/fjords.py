@@ -9,8 +9,9 @@ class Fjords(Game):
     Second phase of Fjords (Grail Games): a triangular-grid board is seeded
     with a few Blue/Red vertices left over from the (unmodeled) first
     phase. On your turn you color any uncolored vertex adjacent to a vertex
-    of your own color. Blue moves first; a player with no legal move loses
-    (normal play convention, no ties).
+    of your own color. By default Blue moves first; variants ending in
+    "_r" give Red the first move instead. A player with no legal move
+    loses (normal play convention, no ties).
 
     `self.board` is a fixed adjacency list, one entry per vertex:
     `self.board[i] = [color, [neighbor_indices...]]`, where `color` is
@@ -20,16 +21,21 @@ class Fjords(Game):
     in row-major order, and a "move"/digit index is an index into that
     list, not a raw board index.
 
-    All boards are 25 vertices (5x5, row-major). "regular" is the
-    assignment's reference board and "board2" is a second hand-transcribed
-    layout. "random1".."random50" are generated with the edge-carving and
+    "regular" and "board2" are hand-transcribed 5x5 layouts;
+    "board_6x6_1".."board_6x6_3" are hand-transcribed 6x6 layouts.
+    "random1".."random50" are generated with the edge-carving and
     seed-placement algorithm from the kyleburke.info JS reference, each from
-    a fixed seed so the same variant is always the same board.
+    a fixed seed so the same variant is always the same board. Every board
+    also has a "_r" twin that gives Red the first move.
     """
 
     id = 'fjords'
     n_random_variants = 50
-    variants = ["regular", "board2"] + [f"random{i}" for i in range(1, n_random_variants + 1)]
+    _BASE_VARIANTS = (
+        ["regular", "board2", "board_6x6_1", "board_6x6_2", "board_6x6_3"]
+        + [f"random{i}" for i in range(1, n_random_variants + 1)]
+    )
+    variants = [v for base in _BASE_VARIANTS for v in (base, f"{base}_r")]
     n_players = 2
     cyclic = False
 
@@ -56,18 +62,60 @@ class Fjords(Game):
         [0,[20]],[0,[10,20,21]],[1,[11,12,18]],[2,[13,17,19,23]],[1,[14,18,23]],
         [0,[15,16]],[0,[16,22]],[0,[21]],[2,[18,19,24]],[0,[23]]
     ]
+    # 6x6 (row-major). Red: 3, 7, 11, 35. Blue: 12, 29, 31, 33.
+    _BOARD_6X6_1 = [
+        [0, [1, 6]], [0, [0, 2]], [0, [1, 3, 8, 9]], [2, [2, 4, 9]], [0, [3, 5, 10]], [0, [4, 11]],
+        [0, [0, 7, 12]], [2, [6, 8, 13]], [0, [2, 7, 9, 13, 14]], [0, [2, 3, 8, 10, 14, 15]], [0, [4, 9, 11, 15, 16]], [2, [5, 10, 16, 17]],
+        [1, [6, 13, 18, 19]], [0, [7, 8, 12, 14, 19, 20]], [0, [8, 9, 13, 15, 20, 21]], [0, [9, 10, 14, 16, 21, 22]], [0, [10, 11, 15, 17, 22, 23]], [0, [11, 16, 23]],
+        [0, [12, 19, 24]], [0, [12, 13, 18, 20, 24, 25]], [0, [13, 14, 19, 21, 25, 26]], [0, [14, 15, 20, 22, 26, 27]], [0, [15, 16, 21, 23, 27, 28]], [0, [16, 17, 22, 29]],
+        [0, [18, 19, 25, 30, 31]], [0, [19, 20, 24, 26, 31, 32]], [0, [20, 21, 25, 27, 32, 33]], [0, [21, 22, 26, 28, 33, 34]], [0, [22, 27, 29, 34, 35]], [1, [23, 28, 35]],
+        [0, [24, 31]], [1, [24, 25, 30, 32]], [0, [25, 26, 31, 33]], [1, [26, 27, 32, 34]], [0, [27, 28, 33, 35]], [2, [28, 29, 34]],
+    ]
+    # 6x6 (row-major). Red: 1, 4, 33, 35. Blue: 12, 18, 23, 29.
+    _BOARD_6X6_2 = [
+        [0, [1, 6, 7]], [2, [0, 7]], [0, [3, 8, 9]], [0, [2, 4, 9]], [2, [3, 5, 10]], [0, [4, 11]],
+        [0, [0, 7, 12]], [0, [0, 1, 6, 8, 13]], [0, [2, 7, 9, 13, 14]], [0, [2, 3, 8, 10, 14, 15]], [0, [4, 9, 11, 15, 16]], [0, [5, 10, 16, 17]],
+        [1, [6, 13, 18, 19]], [0, [7, 8, 12, 14, 19, 20]], [0, [8, 9, 13, 15, 20, 21]], [0, [9, 10, 14, 16, 21, 22]], [0, [10, 11, 15, 17, 22, 23]], [0, [11, 16, 23]],
+        [1, [12, 19, 24]], [0, [12, 13, 18, 20, 24, 25]], [0, [13, 14, 19, 21, 25, 26]], [0, [14, 15, 20, 22, 26, 27]], [0, [15, 16, 21, 23, 27, 28]], [1, [16, 17, 22, 28, 29]],
+        [0, [18, 19, 25, 30, 31]], [0, [19, 20, 24, 26, 31, 32]], [0, [20, 21, 25, 27, 32, 33]], [0, [21, 22, 26, 28, 33, 34]], [0, [22, 23, 27, 29, 34]], [1, [23, 28, 35]],
+        [0, [24, 31]], [0, [24, 25, 30, 32]], [0, [25, 26, 31, 33]], [2, [26, 27, 32, 34]], [0, [27, 28, 33, 35]], [2, [29, 34]],
+    ]
+    # 6x6 (row-major). Red: 4, 16, 32, 35. Blue: 10, 23, 29, 31.
+    _BOARD_6X6_3 = [
+        [0, [1, 6, 7]], [0, [0, 2, 7]], [0, [1, 3, 8]], [0, [2, 4, 9]], [2, [3, 5, 10]], [0, [4, 11]],
+        [0, [0, 7, 12]], [0, [0, 1, 6, 8, 12, 13]], [0, [2, 7, 9, 13, 14]], [0, [3, 8, 10, 14, 15]], [1, [4, 9, 11, 15, 16]], [0, [5, 10, 16, 17]],
+        [0, [6, 7, 13, 18]], [0, [7, 8, 12, 14, 19]], [0, [8, 9, 13, 15, 20, 21]], [0, [9, 10, 14, 16, 21, 22]], [2, [10, 11, 15, 17, 22, 23]], [0, [11, 16, 23]],
+        [0, [12, 19, 24]], [0, [13, 18, 20, 24, 25]], [0, [14, 19, 21, 25, 26]], [0, [14, 15, 20, 22, 26, 27]], [0, [15, 16, 21, 23, 27, 28]], [1, [16, 17, 22, 28, 29]],
+        [0, [18, 19, 25, 30]], [0, [19, 20, 24, 26, 31]], [0, [20, 21, 25, 27, 32]], [0, [21, 22, 26, 28, 33]], [0, [22, 23, 27, 29, 34]], [1, [23, 28, 35]],
+        [0, [24, 31]], [1, [25, 30, 32]], [2, [26, 31, 33]], [0, [27, 32, 34]], [0, [28, 33, 35]], [2, [29, 34]],
+    ]
 
     def __init__(self, variant_id: str):
         if variant_id not in Fjords.variants:
             raise ValueError("Variant not defined")
         self._variant_id = variant_id
+        self._first_player = self._RED if variant_id.endswith("_r") else self._BLUE
+        board_id = variant_id[:-2] if variant_id.endswith("_r") else variant_id
 
-        if variant_id == "regular":
-            self.board = [[color, list(neighbors)] for color, neighbors in self._REGULAR_BOARD]
-        elif variant_id == "board2":
-            self.board = [[color, list(neighbors)] for color, neighbors in self._BOARD_2]
+        if board_id.startswith("board_6x6"):
+            self.b_width = 6
+            self.b_length = 6
         else:
-            self.board = self._random_board(variant_id)
+            self.b_width = 5
+            self.b_length = 5
+
+        if board_id == "regular":
+            self.board = [[color, list(neighbors)] for color, neighbors in self._REGULAR_BOARD]
+        elif board_id == "board2":
+            self.board = [[color, list(neighbors)] for color, neighbors in self._BOARD_2]
+        elif board_id == "board_6x6_1":
+            self.board = [[color, list(neighbors)] for color, neighbors in self._BOARD_6X6_1]
+        elif board_id == "board_6x6_2":
+            self.board = [[color, list(neighbors)] for color, neighbors in self._BOARD_6X6_2]
+        elif board_id == "board_6x6_3":
+            self.board = [[color, list(neighbors)] for color, neighbors in self._BOARD_6X6_3]
+        else:
+            self.board = self._random_board(board_id)
         self._mutable_indices = [
             i for i, (color, _) in enumerate(self.board) if color == self._UNCOLORED
         ]
@@ -77,7 +125,7 @@ class Fjords(Game):
         self._n_digits = len(self._mutable_indices)
         # Random boards draw their edges from the AUTOGUI string (one theme
         # serves every board), so remember which grid edges this board kept.
-        self._draws_edges = variant_id.startswith("random")
+        self._draws_edges = board_id.startswith("random")
         if self._draws_edges:
             self._edge_slots = self._grid_edge_slots()
             self._kept_edges = {
@@ -197,7 +245,9 @@ class Fjords(Game):
 
     def _turn_code(self, digits: list[int]) -> int:
         colored_count = sum(1 for d in digits if d != self._UNCOLORED)
-        return self._BLUE if colored_count % 2 == 0 else self._RED
+        if colored_count % 2 == 0:
+            return self._first_player
+        return self._RED if self._first_player == self._BLUE else self._BLUE
 
     def _effective_colors(self, digits: list[int]) -> list[int]:
         """
