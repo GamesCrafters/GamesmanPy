@@ -2,6 +2,7 @@ from .chipschallenge import ChipsChallenge
 from .clobber import Clobber
 from .clusterfuss import Clusterfuss
 from .flowfree import FlowFree
+from .fjords import Fjords
 from .hashi import Hashi
 from .horses import Horses
 from .klotski import Klotski
@@ -20,6 +21,7 @@ game_list = {
     "clobber": Clobber,
     "clusterfuss": Clusterfuss,
     "flowfree": FlowFree,
+    "fjords": Fjords,
     "hashi": Hashi,
     "horses": Horses,    
     "klotski": Klotski,
