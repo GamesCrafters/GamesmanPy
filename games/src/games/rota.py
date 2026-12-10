@@ -20,7 +20,7 @@ LINES = DIAMETERS + RIM_LINES # winning positions
 
 class Rota(Game):
     id = 'rota'
-    variants = ["regular"]
+    variants = ["regular", "center", "four"]
     n_players = 2
     cyclic = True
 
@@ -31,7 +31,9 @@ class Rota(Game):
         if variant_id not in Rota.variants:
             raise ValueError("Variant not defined")
         self._variant_id = variant_id
-        self._lines = LINES
+        # "center" variant: only lines through the middle (diameters) win
+        self._lines = DIAMETERS if variant_id == "center" else LINES
+        self._pieces = 4 if variant_id == "four" else 3
 
 
     def _unpack(self, position : int) -> tuple[list[int], int]:
@@ -123,7 +125,7 @@ class Rota(Game):
             if cell != EMPTY:
                 filled_cells += 1
 
-        if filled_cells < 6:
+        if filled_cells < 2 * self._pieces:
             return [i for i in range(9) if board[i] == EMPTY]
 
         moves = []
@@ -168,6 +170,12 @@ class Rota(Game):
         board, turn = self._unpack(position)
         for row in self._lines:
             if (board[row[0]] == board[row[1]] == board[row[2]] ) and board[row[1]] != EMPTY:
+                return Value.Loss
+        if sum(c != EMPTY for c in board) == 2 * self._pieces:
+            me = X if turn == 0 else O
+            if not any(board[n] == EMPTY
+                       for i in range(9) if board[i] == me
+                       for n in NEIGHBORS[i]):
                 return Value.Loss
         return None
             
