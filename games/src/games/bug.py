@@ -244,7 +244,7 @@ def resolve(own: int, opp: int, tiles: list[int], out: list):
 
 class Bug(Game):
     id = 'bug'
-    variants = ["regular", "reversed", "test"]
+    variants = ["regular", "misere", "test"]
     n_players = 2
     cyclic = False
     uses_half_moves = True
@@ -389,7 +389,7 @@ class Bug(Game):
         A player who cannot place on their turn wins.
         """
         if not self.generate_moves(position):
-            return Value.Loss if self._variant_id == "reversed" else Value.Win
+            return Value.Loss if self._variant_id == "misere" else Value.Win
         return None
     
     ROWS = [3, 4, 5, 4, 3]
