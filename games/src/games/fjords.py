@@ -32,7 +32,7 @@ class Fjords(Game):
     id = 'fjords'
     n_random_variants = 50
     _BASE_VARIANTS = (
-        ["regular", "board2", "board_6x6_1", "board_6x6_2", "board_6x6_3"]
+        ["regular", "board2"]
         + [f"random{i}" for i in range(1, n_random_variants + 1)]
     )
     variants = [v for base in _BASE_VARIANTS for v in (base, f"{base}_r")]
