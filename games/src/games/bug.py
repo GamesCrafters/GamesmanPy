@@ -244,7 +244,7 @@ def resolve(own: int, opp: int, tiles: list[int], out: list):
 
 class Bug(Game):
     id = 'bug'
-    variants = ["regular", "misere", "test"]
+    variants = ["regular", "misere"]
     n_players = 2
     cyclic = False
     uses_half_moves = True
