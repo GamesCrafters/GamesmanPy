@@ -1,6 +1,7 @@
 from .bug import Bug
 from .chipschallenge import ChipsChallenge
 from .clobber import Clobber
+from .clusterfuss import Clusterfuss
 from .flowfree import FlowFree
 from .hashi import Hashi
 from .horses import Horses
@@ -19,6 +20,7 @@ game_list = {
     "bug": Bug,
     "chipschallenge": ChipsChallenge,
     "clobber": Clobber,
+    "clusterfuss": Clusterfuss,
     "flowfree": FlowFree,
     "hashi": Hashi,
     "horses": Horses,    
