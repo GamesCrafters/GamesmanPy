@@ -14,11 +14,13 @@ from .snakestale import Snakestale
 from .sokobaniq import SokobanIQ
 from .sokobanlarge import SokobanLarge
 from .stormyseas import StormySeas
+from .boop import Boop
 from .test import Test
 from .rota import Rota
 from models import *
 
 game_list = {
+    "boop": Boop,
     "bug": Bug,
     "chipschallenge": ChipsChallenge,
     "clobber": Clobber,
