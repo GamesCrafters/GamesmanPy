@@ -1,3 +1,4 @@
+from .bug import Bug
 from .chipschallenge import ChipsChallenge
 from .clobber import Clobber
 from .clusterfuss import Clusterfuss
@@ -18,6 +19,7 @@ from .rota import Rota
 from models import *
 
 game_list = {
+    "bug": Bug,
     "chipschallenge": ChipsChallenge,
     "clobber": Clobber,
     "clusterfuss": Clusterfuss,
