@@ -1,6 +1,9 @@
+from .bug import Bug
 from .chipschallenge import ChipsChallenge
 from .clobber import Clobber
+from .clusterfuss import Clusterfuss
 from .flowfree import FlowFree
+from .fjords import Fjords
 from .hashi import Hashi
 from .horses import Horses
 from .klotski import Klotski
@@ -13,13 +16,17 @@ from .sokobanlarge import SokobanLarge
 from .stormyseas import StormySeas
 from .boop import Boop
 from .test import Test
+from .rota import Rota
 from models import *
 
 game_list = {
     "boop": Boop,
+    "bug": Bug,
     "chipschallenge": ChipsChallenge,
     "clobber": Clobber,
+    "clusterfuss": Clusterfuss,
     "flowfree": FlowFree,
+    "fjords": Fjords,
     "hashi": Hashi,
     "horses": Horses,    
     "klotski": Klotski,
@@ -31,6 +38,7 @@ game_list = {
     "sokobanlarge": SokobanLarge,
     "stormyseas": StormySeas,
     "test": Test,
+    "rota": Rota
 }
 
 def validate(game_id: str, variant_id: str) -> bool:
