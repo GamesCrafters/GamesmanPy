@@ -30,6 +30,12 @@ PASSING      Passing is not allowed, but a player with no legal move has their
 
 OBJECT       Remove all enemy checkers from the board.
 
+MISERE       Every board size also has a misère ("reverse") variant, id
+             '<rows>x<cols>-misere'.  Moves, board and start position are
+             identical; only the ending flips: the side to move that has no
+             checkers left WINS.  So in misère you are trying to get all of
+             your own checkers captured.
+
 
 STRING FORMATS
     Position (Readable)  side to move, then the board in row-major order from
@@ -185,11 +191,13 @@ class Clusterfuss(Game):
     id = 'clusterfuss'
     # 3x3 and 5x5 leave their centre empty so both players start with the same
     # number of checkers.  6x6 is not listed here; it is too large to solve.
-    variants = ["2x2", "2x3", "3x3", "4x4", "4x5", "5x5"]
+    # Each board size also has a misère variant, '<size>-misere'; see MISERE.
+    sizes = ["2x2", "2x3", "3x3", "4x4", "4x5", "5x5"]
+    variants = sizes + [f"{size}-misere" for size in sizes]
     # Stored one position per symmetry class (see Symmetry above), which cuts
     # 5x5's 265M reachable positions to 33M.  Even so, solving 5x5 with the
     # Python solver takes a very long time.
-    symmetric_variants = ["5x5"]
+    symmetric_variants = ["5x5", "5x5-misere"]
     n_players = 2
     # Every capture removes at least one checker, so no position can repeat.
     cyclic = False
@@ -199,8 +207,10 @@ class Clusterfuss(Game):
         if variant_id not in Clusterfuss.variants:
             raise ValueError("Variant not defined")
         self._variant_id = variant_id
-        self._rows = int(variant_id.split('x')[0])
-        self._cols = int(variant_id.split('x')[1])
+        (size, _, mode) = variant_id.partition('-')
+        self._misere = mode == 'misere'
+        self._rows = int(size.split('x')[0])
+        self._cols = int(size.split('x')[1])
         self._n_cells = self._rows * self._cols
         # Sentinel move for a skipped turn.  Its source index is out of range of
         # any real square, so it can never collide with an encoded capture.
@@ -269,11 +279,12 @@ class Clusterfuss(Game):
 
     def primitive(self, position: int) -> Optional[Value]:
         """
-        The side to move loses once all of its checkers are gone.
+        The side to move loses once all of its checkers are gone; in misère it
+        wins instead.
         """
         (board, player) = self.unhash(position)
         if player not in board:
-            return Value.Loss
+            return Value.Win if self._misere else Value.Loss
         return None
 
     def to_string(self, position: int, mode: StringMode) -> str:
