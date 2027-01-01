@@ -17,9 +17,11 @@ from .stormyseas import StormySeas
 from .boop import Boop
 from .test import Test
 from .rota import Rota
+from .neutreeko import Neutreeko
 from models import *
 
 game_list = {
+    "neutreeko": Neutreeko,
     "boop": Boop,
     "bug": Bug,
     "chipschallenge": ChipsChallenge,
